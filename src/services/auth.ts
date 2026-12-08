@@ -1,7 +1,7 @@
 import type { RequestOptions } from '../http.js';
 import {
   tokenFromApi,
-  type SSOAppTarget,
+  SSOAppTarget,
   type SSOProviderName,
   type TokenResponse,
 } from '../models/auth.js';
@@ -43,7 +43,12 @@ export class AuthService extends Service {
     );
   }
 
-  /** Logs in with an SSO authorization code. */
+  /**
+   * Logs in with an SSO authorization code. The server requires app_target,
+   * so an omitted appTarget defaults to {@link SSOAppTarget.Mobile}, the target
+   * for codes obtained by external clients. Use {@link SSOAppTarget.Web} only
+   * for codes received by the seventhings web app.
+   */
   loginSSO(
     provider: SSOProviderName,
     authCode: string,
@@ -57,8 +62,8 @@ export class AuthService extends Service {
       provider_name: provider,
       auth_code: authCode,
       client_id: clientId,
+      app_target: appTarget ?? SSOAppTarget.Mobile,
     };
-    if (appTarget) body.app_target = appTarget;
     return this.#postAuthToken(body, options);
   }
 

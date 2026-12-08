@@ -50,8 +50,12 @@ await client.auth.revokeTokens();
 ```ts
 import { SSOAppTarget, SSOProviderName } from '@seventhingscompany/customer-api';
 
-await client.auth.loginSSO(SSOProviderName.Azure, authCode, 'your-client-id', SSOAppTarget.Web);
+await client.auth.loginSSO(SSOProviderName.Azure, authCode, 'your-client-id', SSOAppTarget.Mobile);
 ```
+
+The server requires `app_target`; omitting it sends `mobile`, the target for
+codes obtained by external clients. See the
+[SSO guide](https://api.seventhings.com/guides/sso/) for how to get a code.
 
 ## Usage
 
