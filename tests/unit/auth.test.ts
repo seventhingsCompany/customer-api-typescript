@@ -61,20 +61,20 @@ describe('auth', () => {
 
   it('loginSSO sends sso_auth_code with provider_name', async () => {
     const { client, last } = setup(() => json(TOKEN));
-    await client.auth.loginSSO(SSOProviderName.Azure, 'code', 'cid', SSOAppTarget.Mobile);
+    await client.auth.loginSSO(SSOProviderName.Azure, 'code', 'cid', SSOAppTarget.Web);
     expect(last().json()).toEqual({
       grant_type: 'sso_auth_code',
       provider_name: 'azure-open-id-connect',
       auth_code: 'code',
       client_id: 'cid',
-      app_target: 'mobile',
+      app_target: 'web',
     });
   });
 
-  it('loginSSO omits app_target when not given', async () => {
+  it('loginSSO defaults app_target to mobile when not given', async () => {
     const { client, last } = setup(() => json(TOKEN));
     await client.auth.loginSSO(SSOProviderName.Google, 'code', 'cid');
-    expect(last().json()).not.toHaveProperty('app_target');
+    expect(last().json()).toMatchObject({ grant_type: 'sso_auth_code', app_target: 'mobile' });
   });
 
   it('revokeTokens sends an authenticated DELETE', async () => {
