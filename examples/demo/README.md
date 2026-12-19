@@ -1,7 +1,7 @@
 # Demo
 
 An end-to-end tour of the SDK against a live seventhings instance: auth, objects
-(CRUD, barcode lookup, archive, history), reports, sorting/filtering/iteration,
+(CRUD, barcode lookup, archive, paged history with a fallback for older servers), reports, sorting/filtering/iteration,
 files and custom thumbnail sizes, the product catalog, tasks with optional
 reminders, timed and full-day rentals, persons, history and token revocation.
 

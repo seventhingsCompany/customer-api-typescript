@@ -113,10 +113,26 @@ async function main() {
   await c.objects.unarchive(objUuid);
   log('Objects', `Unarchived object ${objUuid}`);
 
-  const objectHistory = await c.objects.history(objUuid, historyOpts);
-  printHistory('Objects', objectHistory);
-  for (const entry of objectHistory.items) {
-    log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+  // Paged history reports hasMore instead of a total. Older servers answer
+  // 404 for it, so fall back to the deprecated total-based endpoint.
+  try {
+    const paged = await c.objects.pagedHistory(objUuid, historyOpts);
+    log(
+      'History',
+      `Objects: ${paged.items.length} entries, page=${paged.page} perPage=${paged.perPage} hasMore=${paged.hasMore}`,
+    );
+    for (const entry of paged.items) {
+      log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+    }
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+    log('History', 'Paged object history not available on this server; using objects.history');
+    // Deprecated, but the only option on older servers.
+    const objectHistory = await c.objects.history(objUuid, historyOpts);
+    printHistory('Objects', objectHistory);
+    for (const entry of objectHistory.items) {
+      log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+    }
   }
 
   // --- Reports --------------------------------------------------------------

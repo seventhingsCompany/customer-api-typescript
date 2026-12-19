@@ -60,8 +60,8 @@ codes obtained by external clients. See the
 ## Usage
 
 The client groups endpoints by area: `auth`, `objects`, `catalogItems`, `rooms`, `locations`,
-`persons`, `users`, `tasks`, `rentals`, `fieldDefinitions`, `files`, `reports`
-and `circularityHub`. Every method takes an optional final
+`categories`, `persons`, `users`, `tasks`, `rentals`, `fieldDefinitions`, `files`,
+`reports` and `circularityHub`. Every method takes an optional final
 [`RequestOptions`](#cancellation--timeouts) argument.
 
 ### Ping
@@ -101,16 +101,44 @@ const missing = await client.fieldDefinitions.missingMandatoryFields('asset', {
 });
 ```
 
+### Categories
+
+```ts
+const cats = await client.categories.list({ page: 1, perPage: 50 });
+cats.items; // { uuid, id, name, position }[]
+cats.total; // all categories, not only this page
+```
+
+### Object Comments
+
+```ts
+const commentUuid = await client.objects.commentCreate(uuid, { text: 'The drawer jams.' });
+const page = await client.objects.commentsList(uuid, { page: 1, perPage: 50 });
+// page.items[]: uuid, text, writtenAt, author { uuid, name | null }, resolution { at, by } | null (null while open)
+await client.objects.commentResolve(uuid, commentUuid); // PUT    .../comments/{uuid}/resolution
+await client.objects.commentReopen(uuid, commentUuid); //  DELETE .../comments/{uuid}/resolution
+await client.objects.commentDelete(uuid, commentUuid);
+```
+
 ### History
 
 Objects, rooms, locations, persons, tasks and rental cases have a paged change
 history, newest first. The API returns 50 entries per page by default and at
 most 200.
 
+Object history is paged without a total; `hasMore` tells whether another page follows:
+
 ```ts
-const page = await client.objects.history(uuid, { page: 1, perPage: 20 });
+const page = await client.objects.pagedHistory(uuid, { page: 1, perPage: 20 });
 page.items; // object entries are kept as returned by the API
-const tasks = await client.tasks.history(taskUuid); // typed entries: eventName, occurredAt, ...
+page.hasMore;
+```
+
+`objects.history` (`GET /object/{uuid}/history`, with a `total`) is deprecated by
+the API in favour of `pagedHistory`. The other areas return typed entries with a total:
+
+```ts
+const tasks = await client.tasks.history(taskUuid); // eventName, occurredAt, ...; page.total
 ```
 
 ### PDF Reports
@@ -133,6 +161,13 @@ await client.objects.removeFiles(uuid, [{ fieldKey: 'documents', fileUuid }]);
 
 const meta = await client.files.get(fileUuid);
 const bytes = await client.files.getData(fileUuid);
+
+// Paged and filtered (fields: uuid, name, type, size, created_at; sort is not supported and not sent)
+const files = await client.files.listPaged({
+  page: 2,
+  perPage: 100,
+  filters: [Filter.like('name', 'invoice'), Filter.eq('type', 'application/pdf')],
+}); // { items, page, perPage, total }
 const thumb = await client.files.getThumbnail(fileUuid); // 150 x 100
 const large = await client.files.getThumbnailWithSize(fileUuid, 320, 240);
 ```
@@ -172,7 +207,7 @@ await client.catalogItems.delete(itemUuid);
 ### Tasks
 
 ```ts
-import { TaskStatus } from '@seventhingscompany/customer-api';
+import { Filter, SortDirection, TaskStatus } from '@seventhingscompany/customer-api';
 
 const taskUuid = await client.tasks.create({
   title: 'Annual inspection',
@@ -182,14 +217,42 @@ const taskUuid = await client.tasks.create({
   reminders: [{ unit: 'days', value: 7 }], // optional; [] disables, value 0 = on the deadline
 });
 await client.tasks.updateStatus(taskUuid, TaskStatus.Closed);
-const open = await client.tasks.list({ status: TaskStatus.Open, assignee: userUuid });
+
+// Paged list with filter and sort (replaces the deprecated tasks.list)
+const page = await client.tasks.listPaged({
+  page: 1,
+  perPage: 50,
+  sort: { deadline: SortDirection.Asc },
+  filters: [Filter.in('tags', 'Summer festival'), Filter.eq('status', 'open')],
+}); // { items, page, perPage, total, sort }
 ```
+
+Tasks carry `tags` (1..64 characters each; the server deduplicates
+case-insensitively). `tags` is omitted on create when undefined or empty;
+`tasks.update` always sends it (`undefined` or `null` become `null`, `[]` clears).
+Filter fields of the task list: `uuid`, `status`, `deadline`, `author`,
+`assignees`, `reference_type`, `title`, `slug`, `comment`, `created_at` and
+`tags` (tags only supports `Filter.in`; an unknown field returns 400). Sort
+directions are sent lowercase whichever case you pass. `tasks.list`
+(`TaskListOptions`) is deprecated. `TaskReference.mayOpen` reports whether the
+caller may open the referenced entity.
 
 `tasks.update` and `rentals.update` are PUTs: send the complete record, not
 only the changed fields. Omitted `reminders` are not sent; pass `[]` to disable
 them.
 
 ### Rental Cases
+
+`rentals.create` returns only the new UUID. The API may skip referenced objects
+that are not reservable and report them in the 201 body; use
+`rentals.createWithResult` to get `{ uuid, skippedObjectUuids }` (never
+undefined; `[]` when nothing was skipped). `CreateRentalCase` also takes `tags`
+and `notify` (both omitted when unset); `RentalCase` exposes `tags`, `notify`
+and `RentalCaseReference.mayOpen`.
+
+```ts
+const { uuid: id, skippedObjectUuids } = await client.rentals.createWithResult(input);
+```
 
 ```ts
 const rentalUuid = await client.rentals.create({
@@ -256,11 +319,26 @@ person.fields.string('badge_no'); // every field, including custom ones (flat ma
 await client.persons.patch(personUuid, { department: 'IT' });
 await client.persons.createUser({ filter: { email: { like: ['@example.com'] } } });
 
-const users = await client.users.list({ sortBy: 'email', order: 'asc' });
+const users = await client.users.listPaged({
+  sortBy: 'lastname', // id | email | firstname | lastname
+  order: 'asc',
+  filters: [Filter.like('lastname', 'Miller')], // firstname, lastname, display_name, email
+});
 const me = await client.users.getById(tok.userId);
+
+// Persons: filter, or quickSearch over name and e-mail (the server then ignores filters)
+await client.persons.list({ filters: [Filter.like('email', '@example.com')] });
+await client.persons.list({ quickSearch: 'Max Miller' });
 ```
 
+`users.list` (`GET /users`) is deprecated in favour of `users.listPaged`.
+
 ### Field Definitions
+
+New field types `FieldTypeName.Category` (`CATEGORY`) and `FieldTypeName.MultiSelect`
+(`MULTI_SELECT`). `defaultValue` may be a list of strings for multi-select fields
+(use `defaultValueStrings(def)`), and `isMetaField` (read-only) marks
+system-managed fields.
 
 ```ts
 import { allowedValues, isMandatory } from '@seventhingscompany/customer-api';
@@ -329,9 +407,11 @@ for example `sort[updated_at]=DESC&filter[category][in][]=IT`.
 | `Filter.like` / `Filter.notLike`                        | `like` / `not_like` | contains (not) any of the substrings |
 | `Filter.in` / `Filter.nin`                              | `in` / `nin`        | (not) in the set                     |
 
-Users and persons take `{ page, perPage, sortBy, order }` instead. Tasks take
-filters (`status`, `deadlineFrom`, `deadlineTo`, `assignee`, `author`,
-`referenceType`) and are not paginated.
+`tasks.listPaged` and `files.listPaged` take `ListOptions` too. Users and persons
+take `{ page, perPage, sortBy, order, filters }` (persons also `quickSearch`)
+instead; categories and object comments take `{ page, perPage }`. The deprecated
+`tasks.list` takes simple filters (`status`, `deadlineFrom`, `deadlineTo`,
+`assignee`, `author`, `referenceType`) and is not paginated.
 
 ## Pagination
 
@@ -350,7 +430,9 @@ for await (const obj of client.objects.all({
 `all()` is available on objects, rooms, locations, persons, users and rentals,
 and as `allItems()` on CircularityHub. It ignores `page`, uses `perPage`
 (default 100) as the page size, and stops at the first page with fewer than
-`perPage` items. Files (at most 20) and tasks (up to 10,000) are not paginated.
+`perPage` items. `files.list` returns only the first page (use `files.listPaged`),
+and the deprecated `tasks.list` is not paginated (up to 10,000 tasks; use
+`tasks.listPaged`).
 
 ## Error Handling
 
@@ -467,7 +549,10 @@ scripts/run-integration.sh persons   # only files matching "persons"
 
 Tests are skipped when `SEVENTHINGS_BASE_URL`, `SEVENTHINGS_USERNAME`,
 `SEVENTHINGS_PASSWORD` or `SEVENTHINGS_CLIENT_ID` is unset. They also skip
-modules that are not enabled on the instance (rentals, CircularityHub).
+modules that are not enabled on the instance (rentals, CircularityHub). The API
+v0.21728 tests (`tests/integration/api-v21728.test.ts`) also skip when the
+instance does not serve a new endpoint yet (404) or rejects the new request
+properties (`tags`, `notify`) as unknown (400).
 
 ### Demo
 
