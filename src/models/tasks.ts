@@ -1,4 +1,4 @@
-import { arr, num, obj, str, strArr, strOrNull, type Wire } from './wire.js';
+import { arr, bool, num, obj, str, strArr, strOrNull, type Wire } from './wire.js';
 
 export const TimeIntervalUnit = {
   Days: 'days',
@@ -48,6 +48,8 @@ export interface TaskReference {
   name: string;
   id: number;
   status: TaskReferenceStatus;
+  /** Whether the authenticated user may open the referenced entity. Read-only; false when the server omits it. */
+  mayOpen: boolean;
 }
 
 /** A task's link to an object, as sent to the API. */
@@ -70,6 +72,8 @@ export interface Task {
   recurringSchedule: TimeInterval | null;
   comment: string | null;
   attachments: AttachmentFile[];
+  /** Free-form labels (1..64 characters each; the server dedupes case-insensitively). Empty when the server sends none. */
+  tags: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -93,9 +97,18 @@ export interface CreateTask {
   attachments?: string[] | undefined;
   /** Notify assignees. */
   notify?: boolean | undefined;
+  /** Free-form labels (1..64 characters each). Omitted when undefined or empty. */
+  tags?: string[] | undefined;
 }
 
-export type UpdateTask = CreateTask;
+/**
+ * Request body for updating (PUT, full replace) a task. `tags` replaces the
+ * task's tags: undefined or null is sent as `null` (the API treats the field as
+ * nullable), `[]` is sent as `[]`.
+ */
+export interface UpdateTask extends Omit<CreateTask, 'tags'> {
+  tags?: string[] | null | undefined;
+}
 
 /** Filters for task lists. The endpoint is not paginated and returns up to 10,000 tasks. */
 export interface TaskListOptions {
@@ -144,18 +157,20 @@ export function taskFromApi(w: Wire): Task {
       name: str(r.name),
       id: num(r.id),
       status: r.status,
+      mayOpen: bool(r.may_open),
     })),
     reminders: arr(w.reminders, timeIntervalFromApi).filter((r) => r !== null),
     recurringSchedule: timeIntervalFromApi(w.recurring_schedule),
     comment: strOrNull(w.comment),
     attachments: arr(w.attachments, attachmentFileFromApi),
+    tags: strArr(w.tags),
     createdAt: str(w.created_at),
     updatedAt: str(w.updated_at),
   };
 }
 
 /** @internal */
-export function taskToApi(t: CreateTask): Wire {
+export function taskToApi(t: CreateTask | UpdateTask, update = false): Wire {
   const body: Wire = {
     title: t.title,
     deadline: t.deadline ?? null,
@@ -167,5 +182,34 @@ export function taskToApi(t: CreateTask): Wire {
   if (t.comment !== undefined) body.comment = t.comment;
   if (t.attachments !== undefined) body.attachments = t.attachments;
   if (t.notify !== undefined) body.notify = t.notify;
+  if (update) body.tags = t.tags ?? null;
+  else if (t.tags?.length) body.tags = t.tags;
   return body;
+}
+
+/**
+ * A page of tasks. `sort` maps each sorted field to its direction (the API
+ * sends `[]` instead of `{}` when empty; both decode to `{}`).
+ */
+export interface TaskListResponse {
+  items: Task[];
+  page: number;
+  perPage: number;
+  total: number;
+  sort: Record<string, string>;
+}
+
+/** @internal */
+export function taskListFromApi(w: Wire): TaskListResponse {
+  const sort: Record<string, string> = {};
+  for (const [k, v] of Object.entries(obj(w.sort) ?? {})) {
+    if (typeof v === 'string') sort[k] = v;
+  }
+  return {
+    items: arr(w.items, taskFromApi),
+    page: num(w.page),
+    perPage: num(w.per_page),
+    total: num(w.total),
+    sort,
+  };
 }

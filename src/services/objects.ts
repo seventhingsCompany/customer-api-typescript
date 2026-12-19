@@ -5,10 +5,27 @@ import {
   type AttachmentResult,
   type FileAttachment,
 } from '../models/files.js';
-import type { HistoryResponse, ObjectHistoryEntry } from '../models/history.js';
-import type { HistoryListOptions } from '../models/list.js';
+import {
+  objectCommentListFromApi,
+  type ObjectCommentInput,
+  type ObjectCommentListResponse,
+} from '../models/comments.js';
+import {
+  pagedHistoryFromApi,
+  type HistoryResponse,
+  type ObjectHistoryEntry,
+  type PagedHistoryResponse,
+} from '../models/history.js';
+import type { HistoryListOptions, PageOptions } from '../models/list.js';
+import type { Wire } from '../models/wire.js';
+import { encodeParams, encodePageOptions } from '../query.js';
+import { uuidFromLocationUuid } from '../helpers.js';
 import { seg } from './base.js';
 import { ResourceService } from './resources.js';
+
+const commentsPath = (objectUuid: string) => `object/${seg(objectUuid)}/comments`;
+const commentPath = (objectUuid: string, commentUuid: string) =>
+  `${commentsPath(objectUuid)}/${seg(commentUuid)}`;
 
 /** Objects (assets). Fields are instance-defined; see `fieldDefinitions` for the `asset` template. */
 export class ObjectsService extends ResourceService {
@@ -58,13 +75,100 @@ export class ObjectsService extends ResourceService {
     return this.#attachments(uuid, 'remove-file', attachments, options);
   }
 
-  /** Recorded changes of the object, newest first. */
+  /**
+   * Recorded changes of the object, newest first.
+   *
+   * @deprecated The API deprecated `GET /object/{uuid}/history`. Use
+   * {@link pagedHistory}, which avoids the expensive total count.
+   */
   history(
     uuid: string,
     opts?: HistoryListOptions,
     options?: RequestOptions,
   ): Promise<HistoryResponse<ObjectHistoryEntry>> {
     return this.fetchHistory(`object/${seg(uuid)}/history`, (w) => w, opts, options);
+  }
+
+  /**
+   * One page of the object's changes, newest first. Unlike {@link history} it
+   * reports `hasMore` instead of a total. The API allows at most 200 entries
+   * per page.
+   */
+  async pagedHistory(
+    uuid: string,
+    opts?: HistoryListOptions,
+    options?: RequestOptions,
+  ): Promise<PagedHistoryResponse<ObjectHistoryEntry>> {
+    const query = encodeParams({
+      page: opts?.page || undefined,
+      per_page: opts?.perPage || undefined,
+    });
+    const w = await this.http.json<Wire>(
+      { method: 'GET', path: `object/${seg(uuid)}/paged-history`, query },
+      options,
+    );
+    return pagedHistoryFromApi(w ?? {}, (e) => e);
+  }
+
+  /** Lists one page of the object's comments. Without options the first page with the API default size is returned. */
+  async commentsList(
+    objectUuid: string,
+    opts?: PageOptions,
+    options?: RequestOptions,
+  ): Promise<ObjectCommentListResponse> {
+    const w = await this.http.json<Wire>(
+      { method: 'GET', path: commentsPath(objectUuid), query: encodePageOptions(opts) },
+      options,
+    );
+    return objectCommentListFromApi(w ?? {});
+  }
+
+  /**
+   * Writes a comment on the object and returns the new comment's UUID
+   * (`Location-UUID` header, falling back to `Location`). The text must not be empty.
+   */
+  async commentCreate(
+    objectUuid: string,
+    input: ObjectCommentInput,
+    options?: RequestOptions,
+  ): Promise<string> {
+    const res = await this.http.send(
+      { method: 'POST', path: commentsPath(objectUuid), body: { text: input.text } },
+      options,
+    );
+    return uuidFromLocationUuid(res.headers);
+  }
+
+  async commentDelete(
+    objectUuid: string,
+    commentUuid: string,
+    options?: RequestOptions,
+  ): Promise<void> {
+    await this.http.send({ method: 'DELETE', path: commentPath(objectUuid, commentUuid) }, options);
+  }
+
+  /** Marks a comment as resolved (`PUT .../resolution`). */
+  async commentResolve(
+    objectUuid: string,
+    commentUuid: string,
+    options?: RequestOptions,
+  ): Promise<void> {
+    await this.http.send(
+      { method: 'PUT', path: `${commentPath(objectUuid, commentUuid)}/resolution` },
+      options,
+    );
+  }
+
+  /** Reopens a resolved comment (`DELETE .../resolution`). */
+  async commentReopen(
+    objectUuid: string,
+    commentUuid: string,
+    options?: RequestOptions,
+  ): Promise<void> {
+    await this.http.send(
+      { method: 'DELETE', path: `${commentPath(objectUuid, commentUuid)}/resolution` },
+      options,
+    );
   }
 
   async #attachments(

@@ -94,6 +94,16 @@ export interface HistoryListOptions {
   perPage?: number | undefined;
 }
 
+/**
+ * Plain paging for endpoints that support nothing else (categories, object
+ * comments). Unset values use the API defaults (page 1, 50 per page).
+ */
+export interface PageOptions {
+  /** 1-based page number. */
+  page?: number | undefined;
+  perPage?: number | undefined;
+}
+
 /** Response of the `.../count` endpoints. */
 export interface CountResponse {
   count: number;

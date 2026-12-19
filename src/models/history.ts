@@ -1,4 +1,4 @@
-import { arr, num, str, type Wire } from './wire.js';
+import { arr, bool, num, str, type Wire } from './wire.js';
 
 /** A page of recorded changes, newest first. */
 export interface HistoryResponse<T> {
@@ -6,6 +6,17 @@ export interface HistoryResponse<T> {
   page: number;
   perPage: number;
   total: number;
+}
+
+/**
+ * A page of recorded changes, newest first. Unlike {@link HistoryResponse} it
+ * carries no total; `hasMore` reports whether at least one more entry follows.
+ */
+export interface PagedHistoryResponse<T> {
+  items: T[];
+  page: number;
+  perPage: number;
+  hasMore: boolean;
 }
 
 /**
@@ -63,5 +74,15 @@ export function historyFromApi<T>(w: Wire, map: (item: Wire) => T): HistoryRespo
     page: num(w.page),
     perPage: num(w.per_page),
     total: num(w.total),
+  };
+}
+
+/** @internal */
+export function pagedHistoryFromApi<T>(w: Wire, map: (item: Wire) => T): PagedHistoryResponse<T> {
+  return {
+    items: arr(w.items, map),
+    page: num(w.page),
+    perPage: num(w.per_page),
+    hasMore: bool(w.has_more),
   };
 }

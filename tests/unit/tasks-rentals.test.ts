@@ -49,7 +49,9 @@ describe('tasks', () => {
       deadline: '2025-01-01',
       assignees: ['u1'],
       author: 'u2',
-      references: [{ type: 'asset', uuid: 'o1', name: 'Laptop', id: 3, status: 'open' }],
+      references: [
+        { type: 'asset', uuid: 'o1', name: 'Laptop', id: 3, status: 'open', mayOpen: false },
+      ],
       reminders: [{ unit: 'days', value: 1 }],
       recurringSchedule: null,
       comment: null,
@@ -63,6 +65,7 @@ describe('tasks', () => {
           thumbnailUri: '/t',
         },
       ],
+      tags: [],
       createdAt: 'c',
       updatedAt: 'u',
     });

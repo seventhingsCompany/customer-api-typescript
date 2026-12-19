@@ -1,4 +1,4 @@
-import { num, str, type Wire } from './wire.js';
+import { arr, num, str, type Wire } from './wire.js';
 
 /** Metadata of a stored file. */
 export interface FileInfo {
@@ -12,6 +12,14 @@ export interface FileInfo {
   createdAt: string;
   dataUri: string;
   thumbnailUri: string;
+}
+
+/** A page of files. */
+export interface FileListResponse {
+  items: FileInfo[];
+  page: number;
+  perPage: number;
+  total: number;
 }
 
 /** Links an uploaded file to an ATTACHMENT field of an object. */
@@ -43,4 +51,14 @@ export function fileFromApi(w: Wire): FileInfo {
 /** @internal */
 export function fileAttachmentToApi(a: FileAttachment): Wire {
   return { 'field-key': a.fieldKey, 'file-uuid': a.fileUuid };
+}
+
+/** @internal */
+export function fileListFromApi(w: Wire): FileListResponse {
+  return {
+    items: arr(w.items, fileFromApi),
+    page: num(w.page),
+    perPage: num(w.per_page),
+    total: num(w.total),
+  };
 }
