@@ -247,12 +247,12 @@ describe('task tags', () => {
     expect(last().json()).not.toHaveProperty('tags');
   });
 
-  it('update sends null for undefined/null tags and [] / values as given', async () => {
+  it('update omits undefined/null tags and sends [] / values as given', async () => {
     const { client, last } = setup(() => ok());
     await client.tasks.update('t', { title: 'T' });
-    expect(last().json()).toHaveProperty('tags', null);
+    expect(last().json()).not.toHaveProperty('tags');
     await client.tasks.update('t', { title: 'T', tags: null });
-    expect(last().json()).toHaveProperty('tags', null);
+    expect(last().json()).not.toHaveProperty('tags');
     await client.tasks.update('t', { title: 'T', tags: [] });
     expect(last().json()).toHaveProperty('tags', []);
     await client.tasks.update('t', { title: 'T', tags: ['x'] });
@@ -436,10 +436,17 @@ describe('rentals', () => {
     expect(last().json()).not.toHaveProperty('tags');
   });
 
-  it('update also carries tags and notify', async () => {
+  it('update omits undefined/null tags and unset notify, sends [] and values', async () => {
     const { client, last } = setup(() => ok());
-    await client.rentals.update('r', { ...RENTAL_INPUT, tags: ['t'], notify: true });
-    expect(last().json()).toMatchObject({ tags: ['t'], notify: true });
+    await client.rentals.update('r', RENTAL_INPUT);
+    expect(last().json()).not.toHaveProperty('tags');
+    expect(last().json()).not.toHaveProperty('notify');
+    await client.rentals.update('r', { ...RENTAL_INPUT, tags: null });
+    expect(last().json()).not.toHaveProperty('tags');
+    await client.rentals.update('r', { ...RENTAL_INPUT, tags: [] });
+    expect(last().json()).toHaveProperty('tags', []);
+    await client.rentals.update('r', { ...RENTAL_INPUT, tags: ['t'], notify: false });
+    expect(last().json()).toMatchObject({ tags: ['t'], notify: false });
   });
 
   it('decodes tags, notify and mayOpen with zero-value fallbacks', async () => {

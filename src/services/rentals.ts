@@ -89,7 +89,11 @@ export class RentalsService extends Service {
    */
   async update(uuid: string, input: UpdateRentalCase, options?: RequestOptions): Promise<void> {
     await this.http.send(
-      { method: 'PUT', path: `${BASE}/rental-case/${seg(uuid)}`, body: rentalCaseToApi(input) },
+      {
+        method: 'PUT',
+        path: `${BASE}/rental-case/${seg(uuid)}`,
+        body: rentalCaseToApi(input, true),
+      },
       options,
     );
   }

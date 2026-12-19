@@ -229,7 +229,7 @@ const page = await client.tasks.listPaged({
 
 Tasks carry `tags` (1..64 characters each; the server deduplicates
 case-insensitively). `tags` is omitted on create when undefined or empty;
-`tasks.update` always sends it (`undefined` or `null` become `null`, `[]` clears).
+`tasks.update` omits it when `undefined` or `null` (the stored tags are kept) and sends `[]` to clear them.
 Filter fields of the task list: `uuid`, `status`, `deadline`, `author`,
 `assignees`, `reference_type`, `title`, `slug`, `comment`, `created_at` and
 `tags` (tags only supports `Filter.in`; an unknown field returns 400). Sort
@@ -248,7 +248,8 @@ that are not reservable and report them in the 201 body; use
 `rentals.createWithResult` to get `{ uuid, skippedObjectUuids }` (never
 undefined; `[]` when nothing was skipped). `CreateRentalCase` also takes `tags`
 and `notify` (both omitted when unset); `RentalCase` exposes `tags`, `notify`
-and `RentalCaseReference.mayOpen`.
+and `RentalCaseReference.mayOpen`. `rentals.update` takes `tags` and `notify` too: `tags`
+is omitted when `undefined` or `null` (stored tags kept) and `[]` clears them.
 
 ```ts
 const { uuid: id, skippedObjectUuids } = await client.rentals.createWithResult(input);

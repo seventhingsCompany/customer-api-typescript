@@ -103,8 +103,8 @@ export interface CreateTask {
 
 /**
  * Request body for updating (PUT, full replace) a task. `tags` replaces the
- * task's tags: undefined or null is sent as `null` (the API treats the field as
- * nullable), `[]` is sent as `[]`.
+ * task's tags: undefined or null is omitted (the API keeps the stored tags;
+ * `null` is never sent), `[]` is sent as `[]` and clears them.
  */
 export interface UpdateTask extends Omit<CreateTask, 'tags'> {
   tags?: string[] | null | undefined;
@@ -182,8 +182,9 @@ export function taskToApi(t: CreateTask | UpdateTask, update = false): Wire {
   if (t.comment !== undefined) body.comment = t.comment;
   if (t.attachments !== undefined) body.attachments = t.attachments;
   if (t.notify !== undefined) body.notify = t.notify;
-  if (update) body.tags = t.tags ?? null;
-  else if (t.tags?.length) body.tags = t.tags;
+  if (update) {
+    if (t.tags != null) body.tags = t.tags;
+  } else if (t.tags?.length) body.tags = t.tags;
   return body;
 }
 

@@ -133,7 +133,15 @@ export interface RentalCaseCreateResult {
   skippedObjectUuids: string[];
 }
 
-export type UpdateRentalCase = CreateRentalCase;
+/**
+ * Request body for updating a rental case (PUT). Same as {@link CreateRentalCase}
+ * except for `tags`: undefined or null is omitted (the API keeps the stored
+ * tags; `null` is never sent, since servers that predate tags reject the key),
+ * `[]` is sent and clears them. `notify` is omitted when undefined.
+ */
+export interface UpdateRentalCase extends Omit<CreateRentalCase, 'tags'> {
+  tags?: string[] | null | undefined;
+}
 
 /** @internal */
 export function rentalCaseFromApi(w: Wire): RentalCase {
@@ -169,7 +177,7 @@ export function rentalCaseFromApi(w: Wire): RentalCase {
 }
 
 /** @internal Throws RentalCaseRenterRequiredError when the renter is missing. */
-export function rentalCaseToApi(r: CreateRentalCase): Wire {
+export function rentalCaseToApi(r: CreateRentalCase | UpdateRentalCase, update = false): Wire {
   if (!r.renter) throw new RentalCaseRenterRequiredError();
   const body: Wire = {
     title: r.title,
@@ -186,7 +194,9 @@ export function rentalCaseToApi(r: CreateRentalCase): Wire {
   if (r.dueAt !== undefined) body.due_at = r.dueAt;
   if (r.issueDateReminder) body.issue_date_reminder = r.issueDateReminder;
   if (r.dueDateReminder) body.due_date_reminder = r.dueDateReminder;
-  if (r.tags?.length) body.tags = r.tags;
+  if (update) {
+    if (r.tags != null) body.tags = r.tags;
+  } else if (r.tags?.length) body.tags = r.tags;
   if (r.notify !== undefined) body.notify = r.notify;
   return body;
 }
