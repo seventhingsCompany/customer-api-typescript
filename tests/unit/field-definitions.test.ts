@@ -40,6 +40,7 @@ describe('fieldDefinitions', () => {
       comment: null,
       defaultValue: null,
       possibleValues: ['a', 'b'],
+      isMetaField: false,
     });
   });
 

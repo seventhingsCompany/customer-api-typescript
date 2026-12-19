@@ -1,5 +1,6 @@
-import { onTestFinished } from 'vitest';
+import { onTestFinished, type TestContext } from 'vitest';
 import {
+  isApiError,
   FieldTypeName,
   isFeatureInactive,
   SeventhingsClient,
@@ -94,6 +95,32 @@ export async function ifFeatureActive<T>(fn: () => Promise<T>): Promise<T | unde
     return await fn();
   } catch (err) {
     if (isFeatureInactive(err)) return undefined;
+    throw err;
+  }
+}
+
+/**
+ * Runs fn for an API v0.21728 feature and skips the test when the instance does
+ * not have it yet: the endpoint answers 404, or the request body is refused as
+ * containing an unknown property (400 "additional properties"). Any other error
+ * is rethrown.
+ */
+export async function orSkipIfNotDeployed<T>(
+  ctx: TestContext,
+  what: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (isApiError(err)) {
+      if (err.statusCode === 404) {
+        return ctx.skip(`${what}: not deployed on this instance (404): predates API v0.21728`);
+      }
+      if (err.statusCode === 400 && /additional properties/i.test(err.body)) {
+        return ctx.skip(`${what}: instance predates API v0.21728 (${err.body})`);
+      }
+    }
     throw err;
   }
 }

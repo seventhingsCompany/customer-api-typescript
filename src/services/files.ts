@@ -1,7 +1,14 @@
 import { SeventhingsError } from '../errors.js';
 import { uuidFromLocationUuid } from '../helpers.js';
 import type { RequestOptions } from '../http.js';
-import { fileFromApi, type FileInfo } from '../models/files.js';
+import {
+  fileFromApi,
+  fileListFromApi,
+  type FileInfo,
+  type FileListResponse,
+} from '../models/files.js';
+import type { ListOptions } from '../models/list.js';
+import { encodeListOptions } from '../query.js';
 import type { Wire } from '../models/wire.js';
 import { Service, seg } from './base.js';
 
@@ -15,10 +22,32 @@ export interface UploadOptions extends RequestOptions {
 
 /** Uploaded files. Attach them to objects with `objects.addFiles`. */
 export class FilesService extends Service {
-  /** Lists files. Not paginated: the API returns at most 20 files. */
+  /**
+   * Lists the first page of files (server default page size, 50) without
+   * filtering. Use {@link listPaged} for pagination and filtering.
+   */
   async list(options?: RequestOptions): Promise<FileInfo[]> {
     const w = await this.http.json<Wire>({ method: 'GET', path: 'files' }, options);
     return ((w?.items ?? []) as Wire[]).map(fileFromApi);
+  }
+
+  /**
+   * Lists one page of files. Supports `page`, `perPage` and `filters` on the
+   * fields uuid, name, type, size and created_at (e.g. `Filter.like('name',
+   * 'invoice')`, `Filter.eq('type', 'application/pdf')`); an unknown filter
+   * field is refused with 400. The endpoint does not support sorting: `sort` is
+   * not sent. Without options the first page is returned.
+   */
+  async listPaged(opts?: ListOptions, options?: RequestOptions): Promise<FileListResponse> {
+    const w = await this.http.json<Wire>(
+      {
+        method: 'GET',
+        path: 'files',
+        query: encodeListOptions(opts && { ...opts, sort: undefined }),
+      },
+      options,
+    );
+    return fileListFromApi(w ?? {});
   }
 
   async get(uuid: string, options?: RequestOptions): Promise<FileInfo> {

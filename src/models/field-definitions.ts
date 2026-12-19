@@ -1,4 +1,4 @@
-import { arr, str, strOrNull, type Wire } from './wire.js';
+import { arr, bool, str, strOrNull, type Wire } from './wire.js';
 
 /** Template a field definition belongs to. */
 export const AssetTrackingTemplate = {
@@ -13,6 +13,7 @@ export const FieldTypeName = {
   Attachment: 'ATTACHMENT',
   Barcode: 'BARCODE',
   Boolean: 'BOOLEAN',
+  Category: 'CATEGORY',
   Date: 'DATE',
   Datetime: 'DATETIME',
   Decimal: 'DECIMAL',
@@ -26,6 +27,8 @@ export const FieldTypeName = {
   LinkedUser: 'LINKED_USER',
   LongText: 'LONG_TEXT',
   Money: 'MONEY',
+  /** Multi-select dropdown; its default value is a list of strings. */
+  MultiSelect: 'MULTI_SELECT',
   Number: 'NUMBER',
   Reminder: 'REMINDER',
   Text: 'TEXT',
@@ -87,8 +90,11 @@ export interface FieldDefinition {
   attributes: FieldAttribute[];
   relations: FieldRelation[];
   comment: string | null;
+  /** A boolean, number or string, or a string list for MULTI_SELECT fields (see {@link defaultValueStrings}). */
   defaultValue: unknown;
   possibleValues: unknown[];
+  /** Marks fields managed by the system rather than defined by the customer. Read-only; never sent. */
+  isMetaField: boolean;
 }
 
 export interface CreateFieldDefinition {
@@ -97,6 +103,7 @@ export interface CreateFieldDefinition {
   attributes?: FieldAttribute[] | undefined;
   relations?: FieldRelation[] | undefined;
   comment?: string | null | undefined;
+  /** A boolean, number or string, or a string list for MULTI_SELECT fields. */
   defaultValue?: unknown | undefined;
   possibleValues?: unknown[] | undefined;
 }
@@ -128,6 +135,17 @@ export function allowedValues(fieldType: FieldDefinitionFieldType): unknown[] | 
   return c ? (c.value as unknown[]) : undefined;
 }
 
+/**
+ * The definition's default value as a string list when it is one (MULTI_SELECT),
+ * else undefined.
+ */
+export function defaultValueStrings(
+  def: Pick<FieldDefinition, 'defaultValue'>,
+): string[] | undefined {
+  const v = def.defaultValue;
+  return Array.isArray(v) && v.every((e) => typeof e === 'string') ? (v as string[]) : undefined;
+}
+
 const typeValue = (w: Wire) => ({ type: str(w.type), value: w.value ?? null });
 
 /** @internal */
@@ -147,6 +165,7 @@ export function fieldDefinitionFromApi(w: Wire): FieldDefinition {
     comment: strOrNull(w.comment),
     defaultValue: w.default_value ?? null,
     possibleValues: Array.isArray(w.possible_values) ? w.possible_values : [],
+    isMetaField: bool(w.is_meta_field),
   };
 }
 

@@ -5,18 +5,20 @@ import {
   type HistoryResponse,
   type TaskHistoryEntry,
 } from '../models/history.js';
-import type { HistoryListOptions } from '../models/list.js';
+import type { HistoryListOptions, ListOptions } from '../models/list.js';
 import {
   taskFromApi,
+  taskListFromApi,
   taskToApi,
   type CreateTask,
   type Task,
   type TaskListOptions,
+  type TaskListResponse,
   type TaskStatus,
   type UpdateTask,
 } from '../models/tasks.js';
 import type { Wire } from '../models/wire.js';
-import { encodeParams } from '../query.js';
+import { encodeListOptions, encodeParams } from '../query.js';
 import { Service, seg } from './base.js';
 
 const BASE = 'task-management';
@@ -24,7 +26,12 @@ const taskHistoryEntry = historyEntryMapper('task_uuid', 'taskUuid');
 
 /** Task management. */
 export class TasksService extends Service {
-  /** Lists tasks. Not paginated: the API returns up to 10,000 tasks. */
+  /**
+   * Lists tasks. Not paginated: the API returns up to 10,000 tasks.
+   *
+   * @deprecated The API deprecated `GET /task-management/tasks`. Use
+   * {@link listPaged}, which adds pagination, filtering, sorting and tags.
+   */
   async list(opts?: TaskListOptions, options?: RequestOptions): Promise<Task[]> {
     const query = encodeParams({
       status: opts?.status,
@@ -39,6 +46,27 @@ export class TasksService extends Service {
       options,
     );
     return (w ?? []).map(taskFromApi);
+  }
+
+  /**
+   * Lists one page of tasks. Supports `page`, `perPage`, `sort` and `filters`.
+   * Filter fields: uuid, status, deadline, author, assignees, reference_type,
+   * title, slug, comment, created_at and tags; any other field is refused with
+   * 400. Filter by tags with `Filter.in('tags', 'Summer festival')`, which keeps
+   * tasks carrying all given tags (case-insensitive); tags allow no other
+   * operator. Sort directions are sent lowercase (`asc`/`desc`) as the API
+   * requires, whichever case is passed. Without options the first page is returned.
+   */
+  async listPaged(opts?: ListOptions, options?: RequestOptions): Promise<TaskListResponse> {
+    const w = await this.http.json<Wire>(
+      {
+        method: 'GET',
+        path: `${BASE}/task-list`,
+        query: encodeListOptions(opts, { lowercaseSort: true }),
+      },
+      options,
+    );
+    return taskListFromApi(w ?? {});
   }
 
   /** Creates a task and returns its UUID. */
@@ -61,7 +89,7 @@ export class TasksService extends Service {
   /** Replaces the task (PUT): send every field, not just the changed ones. */
   async update(uuid: string, input: UpdateTask, options?: RequestOptions): Promise<void> {
     await this.http.send(
-      { method: 'PUT', path: `${BASE}/task/${seg(uuid)}`, body: taskToApi(input) },
+      { method: 'PUT', path: `${BASE}/task/${seg(uuid)}`, body: taskToApi(input, true) },
       options,
     );
   }

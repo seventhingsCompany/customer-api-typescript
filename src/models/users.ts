@@ -1,9 +1,14 @@
+import type { FilterEntry } from './list.js';
 import { arr, num, str, strOrNull, type Wire } from './wire.js';
 
 /** Sort field for user lists. */
 export const UserSortBy = {
   Id: 'id',
   Email: 'email',
+  /** `userList` endpoint only. */
+  Firstname: 'firstname',
+  /** `userList` endpoint only. */
+  Lastname: 'lastname',
 } as const;
 export type UserSortBy = (typeof UserSortBy)[keyof typeof UserSortBy];
 
@@ -37,6 +42,11 @@ export interface UserListOptions {
   perPage?: number | undefined;
   sortBy?: UserSortBy | undefined;
   order?: SortOrder | undefined;
+  /**
+   * Filters on `firstname`, `lastname`, `display_name` or `email`, e.g.
+   * `Filter.like('lastname', 'Miller')`. Supported by `users.listPaged` only.
+   */
+  filters?: FilterEntry[] | undefined;
 }
 
 /** @internal */

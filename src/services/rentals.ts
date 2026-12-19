@@ -1,4 +1,4 @@
-import { paginate, uuidFromLocation } from '../helpers.js';
+import { paginate, uuidFromLocationUuid } from '../helpers.js';
 import type { RequestOptions } from '../http.js';
 import {
   historyEntryMapper,
@@ -9,7 +9,9 @@ import type { HistoryListOptions, ListOptions } from '../models/list.js';
 import {
   rentalCaseFromApi,
   rentalCaseToApi,
+  skippedObjectUuidsFromBody,
   type CreateRentalCase,
+  type RentalCaseCreateResult,
   type RentalCase,
   type UpdateRentalCase,
 } from '../models/rentals.js';
@@ -44,13 +46,32 @@ export class RentalsService extends Service {
   /**
    * Creates a rental case and returns its UUID. A missing renter throws
    * RentalCaseRenterRequiredError without sending a request.
+   *
+   * The API may skip referenced objects that are not reservable; this method
+   * discards that information. Use {@link createWithResult} to learn which
+   * objects were skipped.
    */
   async create(input: CreateRentalCase, options?: RequestOptions): Promise<string> {
+    return (await this.createWithResult(input, options)).uuid;
+  }
+
+  /**
+   * Creates a rental case and returns its UUID together with the UUIDs of
+   * referenced objects the API skipped because they are not reservable (the 201
+   * body may carry `skipped_object_uuids`). `skippedObjectUuids` is never
+   * undefined: an empty or unreadable body yields `[]`. A missing renter throws
+   * RentalCaseRenterRequiredError without sending a request.
+   */
+  async createWithResult(
+    input: CreateRentalCase,
+    options?: RequestOptions,
+  ): Promise<RentalCaseCreateResult> {
     const res = await this.http.send(
       { method: 'POST', path: `${BASE}/rental-case`, body: rentalCaseToApi(input) },
       options,
     );
-    return uuidFromLocation(res.headers);
+    const uuid = uuidFromLocationUuid(res.headers);
+    return { uuid, skippedObjectUuids: skippedObjectUuidsFromBody(() => res.json()) };
   }
 
   async get(uuid: string, options?: RequestOptions): Promise<RentalCase> {
@@ -68,7 +89,11 @@ export class RentalsService extends Service {
    */
   async update(uuid: string, input: UpdateRentalCase, options?: RequestOptions): Promise<void> {
     await this.http.send(
-      { method: 'PUT', path: `${BASE}/rental-case/${seg(uuid)}`, body: rentalCaseToApi(input) },
+      {
+        method: 'PUT',
+        path: `${BASE}/rental-case/${seg(uuid)}`,
+        body: rentalCaseToApi(input, true),
+      },
       options,
     );
   }

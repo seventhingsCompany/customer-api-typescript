@@ -8,6 +8,7 @@ import {
 import type { PingResponse } from './models/ping.js';
 import { DEFAULT_REQUESTS_PER_MINUTE, RateLimiter } from './rate-limit.js';
 import type { Wire } from './models/wire.js';
+import { CategoriesService } from './services/categories.js';
 import { AuthService } from './services/auth.js';
 import { CatalogItemsService } from './services/catalog-items.js';
 import { CircularityHubService } from './services/circularity-hub.js';
@@ -78,6 +79,7 @@ export interface RawRequest {
 export class SeventhingsClient {
   readonly auth: AuthService;
   readonly objects: ObjectsService;
+  readonly categories: CategoriesService;
   readonly catalogItems: CatalogItemsService;
   readonly rooms: RoomsService;
   readonly locations: LocationsService;
@@ -105,6 +107,7 @@ export class SeventhingsClient {
     const http = this.#http;
     this.auth = new AuthService(http);
     this.objects = new ObjectsService(http);
+    this.categories = new CategoriesService(http);
     this.catalogItems = new CatalogItemsService(http);
     this.rooms = new RoomsService(http);
     this.locations = new LocationsService(http);

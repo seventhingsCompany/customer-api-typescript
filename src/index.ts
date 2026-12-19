@@ -27,8 +27,17 @@ export type {
   FilterValue,
   HistoryListOptions,
   ListOptions,
+  PageOptions,
   SortSpec,
 } from './models/list.js';
+export type { Category, CategoryListResponse } from './models/categories.js';
+export type {
+  CommentResolution,
+  CommentUser,
+  ObjectComment,
+  ObjectCommentInput,
+  ObjectCommentListResponse,
+} from './models/comments.js';
 export type { PingResponse } from './models/ping.js';
 export { LoginDeniedReason, SSOAppTarget, SSOProviderName } from './models/auth.js';
 export type { TokenResponse } from './models/auth.js';
@@ -36,7 +45,12 @@ export { SortOrder, UserSortBy } from './models/users.js';
 export type { User, UserListOptions, UserListResponse } from './models/users.js';
 export type { Person, PersonListOptions, PersonListResponse } from './models/persons.js';
 export type { CatalogItem, CatalogItemListResponse } from './models/catalog-items.js';
-export type { AttachmentResult, FileAttachment, FileInfo } from './models/files.js';
+export type {
+  AttachmentResult,
+  FileAttachment,
+  FileInfo,
+  FileListResponse,
+} from './models/files.js';
 export {
   TaskReferenceStatus,
   TaskReferenceType,
@@ -48,6 +62,7 @@ export type {
   CreateTask,
   Task,
   TaskListOptions,
+  TaskListResponse,
   TaskReference,
   TaskReferenceInput,
   TimeInterval,
@@ -57,6 +72,7 @@ export { RentalCaseReferenceType, RentalCaseStatus, RenterType } from './models/
 export type {
   CreateRentalCase,
   RentalCase,
+  RentalCaseCreateResult,
   RentalCaseReference,
   RentalCaseReferenceInput,
   RentalCaseRenter,
@@ -69,6 +85,7 @@ export {
   FieldTypeName,
   SYSTEM_MANAGED_FIELD_KEYS,
   allowedValues,
+  defaultValueStrings,
   fieldAttribute,
   isMandatory,
 } from './models/field-definitions.js';
@@ -92,12 +109,14 @@ export type {
   HistoryResponse,
   LocationHistoryEntry,
   ObjectHistoryEntry,
+  PagedHistoryResponse,
   PersonHistoryEntry,
   RentalCaseHistoryEntry,
   RoomHistoryEntry,
   TaskHistoryEntry,
 } from './models/history.js';
 
+export type { CategoriesService } from './services/categories.js';
 export type { AuthService } from './services/auth.js';
 export type { ObjectsService } from './services/objects.js';
 export type { CatalogItemsService } from './services/catalog-items.js';

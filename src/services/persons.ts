@@ -16,13 +16,19 @@ import {
   type PersonListResponse,
 } from '../models/persons.js';
 import type { Wire } from '../models/wire.js';
-import { encodeParams } from '../query.js';
+import { encodeFilters, encodeParams } from '../query.js';
 import { Service, seg } from './base.js';
 
 const personHistoryEntry = historyEntryMapper('person_uuid', 'personUuid');
 
 const personQuery = (o: PersonListOptions | undefined) =>
-  encodeParams({ page: o?.page, per_page: o?.perPage, sort_by: o?.sortBy, order: o?.order });
+  [
+    encodeParams({ page: o?.page, per_page: o?.perPage, sort_by: o?.sortBy, order: o?.order }),
+    ...encodeFilters(o?.filters),
+    encodeParams({ quick_search: o?.quickSearch }),
+  ]
+    .filter(Boolean)
+    .join('&');
 
 /** Persons: people records managed in asset tracking (distinct from login users). */
 export class PersonsService extends Service {

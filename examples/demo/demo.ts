@@ -12,6 +12,10 @@ import {
   Fields,
   Filter,
   DEFAULT_REQUESTS_PER_MINUTE,
+  FieldTypeName,
+  UserSortBy,
+  defaultValueStrings,
+  isApiError,
   isFeatureInactive,
   isForbidden,
   isNotFound,
@@ -57,6 +61,29 @@ async function expectGone(section: string, fetch: () => Promise<unknown>) {
     throw err;
   }
   throw new Error(`[${section}] expected 404 after deletion`);
+}
+
+/** True when the server predates the endpoint (404) or rejects a new property (400). */
+function notDeployed(err: unknown): boolean {
+  return (
+    isNotFound(err) ||
+    (isApiError(err) && err.statusCode === 400 && /additional propert/i.test(err.body))
+  );
+}
+
+/** Runs a v0.21728 step; logs a skip and returns undefined on older servers. */
+async function optional<T>(
+  sec: string,
+  what: string,
+  fn: () => Promise<T>,
+): Promise<T | undefined> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (!notDeployed(err)) throw err;
+    log(sec, `Skipping ${what}: not available on this server`);
+    return undefined;
+  }
 }
 
 // A 64 x 48 solid-colour PNG for the thumbnail demo.
@@ -113,11 +140,62 @@ async function main() {
   await c.objects.unarchive(objUuid);
   log('Objects', `Unarchived object ${objUuid}`);
 
-  const objectHistory = await c.objects.history(objUuid, historyOpts);
-  printHistory('Objects', objectHistory);
-  for (const entry of objectHistory.items) {
-    log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+  // Paged history reports hasMore instead of a total. Older servers answer
+  // 404 for it, so fall back to the deprecated total-based endpoint.
+  try {
+    const paged = await c.objects.pagedHistory(objUuid, historyOpts);
+    log(
+      'History',
+      `Objects: ${paged.items.length} entries, page=${paged.page} perPage=${paged.perPage} hasMore=${paged.hasMore}`,
+    );
+    for (const entry of paged.items) {
+      log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+    }
+  } catch (err) {
+    if (!isNotFound(err)) throw err;
+    log('History', 'Paged object history not available on this server; using objects.history');
+    // Deprecated, but the only option on older servers.
+    const objectHistory = await c.objects.history(objUuid, historyOpts);
+    printHistory('Objects', objectHistory);
+    for (const entry of objectHistory.items) {
+      log('History', `Object event: type=${String(entry.type)} date=${String(entry.date)}`);
+    }
   }
+
+  // --- Object comments (v0.21728) --------------------------------------------
+  section('Comments', 'Writing, resolving and reopening a comment…');
+  await optional('Comments', 'object comments', async () => {
+    const commentUuid = await c.objects.commentCreate(objUuid, { text: 'SDK demo comment' });
+    log('Comments', `Created comment ${commentUuid}`);
+    const open = await c.objects.commentsList(objUuid, { page: 1, perPage: 5 });
+    log('Comments', `Listed ${open.items.length} of ${open.total} comment(s), page=${open.page}`);
+    for (const cm of open.items) {
+      log('Comments', `  "${cm.text}" by ${cm.author.name ?? cm.author.uuid} at ${cm.writtenAt}`);
+    }
+    await c.objects.commentResolve(objUuid, commentUuid);
+    const resolved = (await c.objects.commentsList(objUuid)).items.find(
+      (x) => x.uuid === commentUuid,
+    );
+    log(
+      'Comments',
+      `Resolved: by ${resolved?.resolution?.by.name ?? '?'} at ${resolved?.resolution?.at}`,
+    );
+    await c.objects.commentReopen(objUuid, commentUuid);
+    const reopened = (await c.objects.commentsList(objUuid)).items.find(
+      (x) => x.uuid === commentUuid,
+    );
+    log('Comments', `Reopened: resolution=${JSON.stringify(reopened?.resolution)}`);
+    await c.objects.commentDelete(objUuid, commentUuid);
+    log('Comments', `Deleted comment ${commentUuid}`);
+  });
+
+  // --- Categories (v0.21728) -----------------------------------------------------
+  section('Categories', 'Listing categories…');
+  await optional('Categories', 'categories', async () => {
+    const cats = await c.categories.list({ page: 1, perPage: 5 });
+    log('Categories', `total=${cats.total}, first page has ${cats.items.length}`);
+    for (const cat of cats.items.slice(0, 3)) log('Categories', `  • ${cat.name} (id=${cat.id})`);
+  });
 
   // --- Reports --------------------------------------------------------------
   section('Reports', 'Listing PDF templates…');
@@ -195,6 +273,18 @@ async function main() {
     'Files',
     `32x24 thumbnail of ${imageUuid}: ${thumb.byteLength} bytes (cached copy ${cached.byteLength} bytes)`,
   );
+  await optional('Files', 'paged file list', async () => {
+    const page = await c.files.listPaged({
+      page: 1,
+      perPage: 5,
+      filters: [Filter.like('name', 'demo')],
+    });
+    log(
+      'Files',
+      `files.listPaged (name like "demo"): ${page.items.length} of ${page.total}, page=${page.page} perPage=${page.perPage}`,
+    );
+    for (const f of page.items.slice(0, 3)) log('Files', `  • ${f.name} (${f.size} bytes)`);
+  });
   log('Files', 'Uploaded files remain: the API has no file-delete endpoint');
 
   // --- Product catalog -------------------------------------------------------
@@ -227,14 +317,39 @@ async function main() {
     inventory_name: 'SDK Demo Task Target',
     barcode: `SDK-TASK-${ts}`,
   });
-  const taskUuid = await c.tasks.create({
+  const newTask = {
     title: 'SDK Demo Task',
     deadline: `${new Date().getUTCFullYear() + 1}-12-31`,
     assignees: [me.uuid],
-    references: [{ type: 'asset', uuid: taskObjUuid }],
-    reminders: [{ unit: 'days', value: 1 }],
-  });
+    references: [{ type: 'asset' as const, uuid: taskObjUuid }],
+    reminders: [{ unit: 'days' as const, value: 1 }],
+  };
+  const runTag = `sdk-demo-${ts}`;
+  let taskUuid = await optional('Tasks', 'task tags', () =>
+    c.tasks.create({ ...newTask, tags: ['sdk-demo', 'Summer festival', runTag] }),
+  );
+  const tagsSupported = taskUuid !== undefined;
+  taskUuid ??= await c.tasks.create(newTask);
   log('Tasks', `Created task ${taskUuid} referencing object ${taskObjUuid}`);
+  if (tagsSupported) {
+    const created = await c.tasks.get(taskUuid);
+    log('Tasks', `Tags: ${JSON.stringify(created.tags)}, createdAt=${created.createdAt}`);
+    for (const ref of created.references) {
+      log('Tasks', `  reference ${ref.name} (${ref.type}) mayOpen=${ref.mayOpen}`);
+    }
+    await optional('Tasks', 'paged task list', async () => {
+      const page = await c.tasks.listPaged({
+        page: 1,
+        perPage: 5,
+        filters: [Filter.in('tags', runTag)],
+        sort: { deadline: SortDirection.Desc },
+      });
+      log(
+        'Tasks',
+        `tasks.listPaged (tags in ${runTag}, deadline desc): ${page.items.length} of ${page.total}, found=${page.items.some((t) => t.uuid === taskUuid)}`,
+      );
+    });
+  }
 
   const taskInput = {
     title: 'SDK Demo Task',
@@ -247,8 +362,21 @@ async function main() {
     'Tasks',
     `Reminder on the deadline: ${JSON.stringify((await c.tasks.get(taskUuid)).reminders)}`,
   );
+  if (tagsSupported) {
+    log(
+      'Tasks',
+      `Update without tags keeps them: ${JSON.stringify((await c.tasks.get(taskUuid)).tags)}`,
+    );
+  }
   await c.tasks.update(taskUuid, { ...taskInput, reminders: [] });
   log('Tasks', `Reminders disabled: ${JSON.stringify((await c.tasks.get(taskUuid)).reminders)}`);
+  if (tagsSupported) {
+    await c.tasks.update(taskUuid, { ...taskInput, reminders: [], tags: [] });
+    log(
+      'Tasks',
+      `Cleared tags with tags: []: ${JSON.stringify((await c.tasks.get(taskUuid)).tags)}`,
+    );
+  }
 
   await c.tasks.updateStatus(taskUuid, TaskStatus.Closed);
   log('Tasks', 'Updated task status to closed');
@@ -278,9 +406,35 @@ async function main() {
     log('Rentals', 'Missing renter rejected locally, before any request');
   }
   try {
-    const rentalUuid = await c.rentals.create(rentalInput);
+    const tagged = await optional('Rentals', 'rental tags and notify', () =>
+      c.rentals.createWithResult({
+        ...rentalInput,
+        tags: ['sdk-demo', 'Summer festival'],
+        notify: true,
+      }),
+    );
+    const result = tagged ?? (await c.rentals.createWithResult(rentalInput));
+    const rentalUuid = result.uuid;
+    log('Rentals', `skippedObjectUuids: ${JSON.stringify(result.skippedObjectUuids)}`);
     const timed = await c.rentals.get(rentalUuid);
     log('Rentals', `Created ${rentalUuid}: ${timed.issueAt} → ${timed.dueAt} (UTC)`);
+    if (tagged) {
+      log(
+        'Rentals',
+        `Tags: ${JSON.stringify(timed.tags)}, notify=${timed.notify}, createdAt=${timed.createdAt}`,
+      );
+      for (const ref of timed.references)
+        log('Rentals', `  reference ${ref.uuid} mayOpen=${ref.mayOpen}`);
+      const upd = await optional('Rentals', 'rental notify/tags update', async () => {
+        await c.rentals.update(rentalUuid, {
+          ...rentalInput,
+          notify: false,
+          tags: ['sdk-demo-updated'],
+        });
+        return c.rentals.get(rentalUuid);
+      });
+      if (upd) log('Rentals', `Updated: notify=${upd.notify}, tags=${JSON.stringify(upd.tags)}`);
+    }
     await c.rentals.update(rentalUuid, {
       ...rentalInput,
       isFullDay: true,
@@ -300,6 +454,26 @@ async function main() {
     log('Rentals', 'Skipping: rental module not active');
   }
   await c.objects.delete(taskObjUuid);
+
+  // --- Users (v0.21728) ---------------------------------------------------------
+  section('Users', 'Listing users (filtered, sorted by lastname)…');
+  await optional('Users', 'paged user list', async () => {
+    const needle = me.lastName ? me.lastName.slice(0, 3) : '@';
+    const field = me.lastName ? 'lastname' : 'email';
+    const users = await c.users.listPaged({
+      page: 1,
+      perPage: 5,
+      sortBy: UserSortBy.Lastname,
+      order: SortOrder.Asc,
+      filters: [Filter.like(field, needle)],
+    });
+    log(
+      'Users',
+      `users.listPaged (${field} like "${needle}"): ${users.items.length} of ${users.total}, sortBy=${users.sortBy} order=${users.order}`,
+    );
+    for (const u of users.items)
+      log('Users', `  • ${u.lastName ?? ''} ${u.firstName ?? ''} <${u.email}>`);
+  });
 
   // --- Persons --------------------------------------------------------------
   section('Persons', 'Counting and listing persons…');
@@ -325,6 +499,10 @@ async function main() {
   const email = `sdk.demo+${ts}@example.com`;
   const personUuid = await c.persons.create({ email, first_name: 'SDK', last_name: 'Demo' });
   log('Persons', `Created person ${personUuid} <${email}>`);
+  const byEmail = await c.persons.list({ perPage: 5, filters: [Filter.like('email', email)] });
+  log('Persons', `Filter email like "${email}": ${byEmail.items.length} of ${byEmail.total}`);
+  const quick = await c.persons.list({ perPage: 5, quickSearch: 'SDK' });
+  log('Persons', `quickSearch "SDK": ${quick.items.length} of ${quick.total}`);
   await c.persons.patch(personUuid, { department: 'IT' });
   log('Persons', 'Patched person (department=IT)');
   const personHistory = await c.persons.history(personUuid, historyOpts);
@@ -334,6 +512,18 @@ async function main() {
   }
   await c.persons.delete(personUuid);
   await expectGone('Persons', () => c.persons.get(personUuid));
+
+  // --- Field definitions (v0.21728) --------------------------------------------
+  section('Fields', 'Inspecting asset field definitions…');
+  const defs = await c.fieldDefinitions.list(AssetTrackingTemplate.Asset);
+  const multi = defs.filter((d) => d.fieldType.name === FieldTypeName.MultiSelect);
+  log(
+    'Fields',
+    `${defs.length} definition(s): isMetaField=${defs.filter((d) => d.isMetaField).length}, CATEGORY=${defs.filter((d) => d.fieldType.name === FieldTypeName.Category).length}, MULTI_SELECT=${multi.length}`,
+  );
+  for (const d of multi) {
+    log('Fields', `  ${d.fieldKey} default=${JSON.stringify(defaultValueStrings(d) ?? null)}`);
+  }
 
   // --- History of existing resources -------------------------------------------
   section('History', 'Reading history for existing resources…');

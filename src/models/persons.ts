@@ -1,4 +1,5 @@
 import { Fields } from '../fields.js';
+import type { FilterEntry } from './list.js';
 import type { SortOrder } from './users.js';
 import { arr, num, numOrNull, str, strOrNull, type Wire } from './wire.js';
 
@@ -45,6 +46,13 @@ export interface PersonListOptions {
   /** A person field key (see field definitions for the `person` template). */
   sortBy?: string | undefined;
   order?: SortOrder | undefined;
+  /** Narrows the list, e.g. `Filter.like('email', '@example.com')`. */
+  filters?: FilterEntry[] | undefined;
+  /**
+   * Searches name and e-mail fields for the text (e.g. first and last name
+   * together). When set, the server ignores `filters`.
+   */
+  quickSearch?: string | undefined;
 }
 
 /** @internal Persons are flat maps of template-defined field keys to values. */
