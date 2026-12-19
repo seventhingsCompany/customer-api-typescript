@@ -134,7 +134,8 @@ describe.skipIf(missingEnv)('API v0.21728', () => {
     expect(list.items.map((t) => t.uuid)).toEqual([uuid]);
     expect(list.page).toBe(1);
     expect(list.perPage).toBe(5);
-    expect(list.sort.deadline).toBe('desc');
+    // The API accepts lowercase directions but echoes them in UPPERCASE.
+    expect(list.sort.deadline?.toLowerCase()).toBe('desc');
     expect(list.items[0]?.createdAt).not.toBe('');
     expect(list.items[0]?.references[0]?.mayOpen).toBe(true);
 
@@ -144,6 +145,9 @@ describe.skipIf(missingEnv)('API v0.21728', () => {
     expect(byTitle.total).toBe(1);
 
     await c.tasks.update(uuid, { ...input, tags: [`other-${suffix}`] });
+    expect((await c.tasks.get(uuid)).tags).toEqual([`other-${suffix}`]);
+    // Omitted tags keep the stored tags; [] clears them.
+    await c.tasks.update(uuid, input);
     expect((await c.tasks.get(uuid)).tags).toEqual([`other-${suffix}`]);
     await c.tasks.update(uuid, { ...input, tags: [] });
     expect((await c.tasks.get(uuid)).tags).toEqual([]);
@@ -297,6 +301,25 @@ describe.skipIf(missingEnv)('API v0.21728', () => {
     const got = await c.rentals.get(tagged.uuid);
     expect(got.tags).toEqual([tag]);
     expect(got.notify).toBe(true);
+
+    // Update: omitted tags keep the stored tags; [] clears them; notify=false sticks.
+    const base = input('2099-03-01', '2099-03-05');
+    const upd = (extra: { tags?: string[]; notify?: boolean }) => ({
+      title: base.title,
+      renter: base.renter,
+      references: base.references,
+      issueDate: base.issueDate,
+      dueDate: base.dueDate,
+      comment: base.comment,
+      responsibleUserUuid: base.responsibleUserUuid,
+      ...extra,
+    });
+    await c.rentals.update(tagged.uuid, upd({}));
+    expect((await c.rentals.get(tagged.uuid)).tags).toEqual([tag]);
+    await c.rentals.update(tagged.uuid, upd({ tags: [], notify: false }));
+    const cleared = await c.rentals.get(tagged.uuid);
+    expect(cleared.tags).toEqual([]);
+    expect(cleared.notify).toBe(false);
   });
 
   it('field definitions decode the new fields', async () => {

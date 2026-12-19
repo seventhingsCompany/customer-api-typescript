@@ -551,9 +551,9 @@ scripts/run-integration.sh persons   # only files matching "persons"
 Tests are skipped when `SEVENTHINGS_BASE_URL`, `SEVENTHINGS_USERNAME`,
 `SEVENTHINGS_PASSWORD` or `SEVENTHINGS_CLIENT_ID` is unset. They also skip
 modules that are not enabled on the instance (rentals, CircularityHub). The API
-v0.21728 tests (`tests/integration/api-v21728.test.ts`) also skip when the
-instance does not serve a new endpoint yet (404) or rejects the new request
-properties (`tags`, `notify`) as unknown (400).
+v0.21728 tests (`tests/integration/api-v21728.test.ts`) also skip when run
+against an older instance that does not serve a new endpoint (404) or rejects the
+new request properties (`tags`, `notify`) as unknown (400).
 
 ### Demo
 
