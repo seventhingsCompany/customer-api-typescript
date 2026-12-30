@@ -286,11 +286,11 @@ describe('users.listPaged', () => {
     expect(last().query).toBe('');
   });
 
-  it('deprecated list still hits /users and all() keeps using it', async () => {
+  it('deprecated list still hits /users, all() uses /user-list', async () => {
     const { client, calls } = setup(() => json(page));
     await client.users.list();
     for await (const _ of client.users.all()) void _;
-    expect(calls.map((c) => c.path)).toEqual(['users', 'users']);
+    expect(calls.map((c) => c.path)).toEqual(['users', 'user-list']);
   });
 });
 
@@ -305,7 +305,7 @@ describe('persons filters and quick search', () => {
     });
     expect(last().path).toBe('persons');
     expect(last().query).toBe(
-      'per_page=5&sort_by=email&filter[email][like][]=%40example.com&quick_search=Max%20Miller',
+      'per_page=5&sort[email]=ASC&filter[email][like][]=%40example.com&quick_search=Max%20Miller',
     );
   });
 

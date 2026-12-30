@@ -14,14 +14,13 @@ const FLAT_PERSON = {
 };
 
 describe('persons', () => {
-  it('list encodes sort_by/order and maps the response', async () => {
+  it('list encodes sort and maps the response', async () => {
     const { client, last } = setup(() =>
       json({
         items: [FLAT_PERSON],
         page: 1,
         per_page: 10,
-        sort_by: 'email',
-        order: 'asc',
+        sort: { email: 'ASC' },
         total: 1,
       }),
     );
@@ -32,10 +31,10 @@ describe('persons', () => {
       order: SortOrder.Asc,
     });
     expect(last().path).toBe('persons');
-    expect(last().query).toBe('page=1&per_page=10&sort_by=email&order=asc');
+    expect(last().query).toBe('page=1&per_page=10&sort[email]=ASC');
     expect(res.total).toBe(1);
+    expect(res.sort).toEqual({ email: 'ASC' });
     expect(res.perPage).toBe(10);
-    expect(res.sortBy).toBe('email');
     expect(res.items[0]?.firstName).toBe('Ada');
   });
 
@@ -120,7 +119,7 @@ describe('persons', () => {
     const out = [];
     for await (const p of client.persons.all({ perPage: 2, sortBy: 'id' })) out.push(p);
     expect(out).toHaveLength(3);
-    expect(calls[1]?.query).toBe('page=2&per_page=2&sort_by=id');
+    expect(calls[1]?.query).toBe('page=2&per_page=2&sort[id]=ASC');
   });
 
   it('surfaces 404', async () => {

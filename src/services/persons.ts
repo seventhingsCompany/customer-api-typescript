@@ -23,7 +23,11 @@ const personHistoryEntry = historyEntryMapper('person_uuid', 'personUuid');
 
 const personQuery = (o: PersonListOptions | undefined) =>
   [
-    encodeParams({ page: o?.page, per_page: o?.perPage, sort_by: o?.sortBy, order: o?.order }),
+    encodeParams({ page: o?.page, per_page: o?.perPage }),
+    // The server ignores sort_by and order on persons; only sort[field] works.
+    ...(o?.sortBy || o?.order
+      ? [`sort[${encodeURIComponent(o.sortBy || 'id')}]=${(o.order ?? 'asc').toUpperCase()}`]
+      : []),
     ...encodeFilters(o?.filters),
     encodeParams({ quick_search: o?.quickSearch }),
   ]

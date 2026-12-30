@@ -1,4 +1,4 @@
-import { arr, bool, num, obj, str, strArr, strOrNull, type Wire } from './wire.js';
+import { arr, bool, num, obj, str, strArr, strMap, strOrNull, type Wire } from './wire.js';
 
 export const TimeIntervalUnit = {
   Days: 'days',
@@ -56,10 +56,17 @@ export interface TaskReference {
 export interface TaskReferenceInput {
   type: TaskReferenceType;
   uuid: string;
+  /**
+   * Omitted when undefined. Pass the stored status back on updates: the server
+   * reads an omitted one as `open`.
+   */
+  status?: TaskReferenceStatus | undefined;
 }
 
 export interface Task {
   uuid: string;
+  /** Human-readable task number, e.g. `TASK-132` (read-only). */
+  slug: string;
   title: string;
   status: TaskStatus;
   deadline: string | null;
@@ -146,6 +153,7 @@ export function attachmentFileFromApi(w: Wire): AttachmentFile {
 export function taskFromApi(w: Wire): Task {
   return {
     uuid: str(w.uuid),
+    slug: str(w.slug),
     title: str(w.title),
     status: w.status,
     deadline: strOrNull(w.deadline),
@@ -202,15 +210,11 @@ export interface TaskListResponse {
 
 /** @internal */
 export function taskListFromApi(w: Wire): TaskListResponse {
-  const sort: Record<string, string> = {};
-  for (const [k, v] of Object.entries(obj(w.sort) ?? {})) {
-    if (typeof v === 'string') sort[k] = v;
-  }
   return {
     items: arr(w.items, taskFromApi),
     page: num(w.page),
     perPage: num(w.per_page),
     total: num(w.total),
-    sort,
+    sort: strMap(w.sort),
   };
 }

@@ -4,6 +4,7 @@ import { created, error, json, ok, setup } from './mock.js';
 
 const TASK = {
   uuid: 't-1',
+  slug: 'TASK-1',
   title: 'Check',
   status: 'open',
   deadline: '2025-01-01',
@@ -44,6 +45,7 @@ describe('tasks', () => {
     );
     expect(tasks[0]).toEqual({
       uuid: 't-1',
+      slug: 'TASK-1',
       title: 'Check',
       status: 'open',
       deadline: '2025-01-01',
@@ -133,6 +135,19 @@ describe('tasks', () => {
     expect(calls[3]?.json()).toEqual({ status: 'closed' });
   });
 
+  it('update sends the reference status and an empty attachment list', async () => {
+    const { client, last } = setup(() => ok());
+    await client.tasks.update('t-1', {
+      title: 'T',
+      references: [{ type: 'asset', uuid: 'o', status: 'done' }],
+      attachments: [],
+    });
+    expect(last().json()).toMatchObject({
+      references: [{ type: 'asset', uuid: 'o', status: 'done' }],
+      attachments: [],
+    });
+  });
+
   it('surfaces errors', async () => {
     const { client } = setup(() => error(500));
     await expect(client.tasks.list()).rejects.toBeInstanceOf(ApiError);
@@ -212,8 +227,22 @@ describe('rentals', () => {
     });
     await client.rentals.delete('r-1');
     expect(calls[0]?.method).toBe('PUT');
+    expect(calls[0]?.json()).not.toHaveProperty('status');
     expect(calls[0]?.json()).toMatchObject({ due_date_reminder: { unit: 'weeks', value: 1 } });
     expect(calls[1]?.path).toBe('rental-management/rental-case/r-1');
+  });
+
+  it('update sends the status when set', async () => {
+    const { client, last } = setup(() => ok());
+    await client.rentals.update('r-1', {
+      title: 'x',
+      renter: { type: RenterType.Plain, value: 'Bob' },
+      issueDate: 'a',
+      dueDate: 'b',
+      responsibleUserUuid: 'u',
+      status: 'borrowed',
+    });
+    expect(last().json()).toMatchObject({ status: 'borrowed' });
   });
 
   it('all() walks pages', async () => {

@@ -1,7 +1,7 @@
 import { Fields } from '../fields.js';
 import type { FilterEntry } from './list.js';
 import type { SortOrder } from './users.js';
-import { arr, num, numOrNull, str, strOrNull, type Wire } from './wire.js';
+import { arr, num, numOrNull, str, strMap, strOrNull, type Wire } from './wire.js';
 
 /**
  * A person. Person schemas are template-defined and vary per instance: the
@@ -38,6 +38,8 @@ export interface PersonListResponse {
   sortBy: string;
   order: string;
   total: number;
+  /** The applied sort. `sortBy` and `order` stay empty: the server does not send them. */
+  sort: Record<string, string>;
 }
 
 export interface PersonListOptions {
@@ -87,5 +89,6 @@ export function personListFromApi(w: Wire): PersonListResponse {
     sortBy: str(w.sort_by),
     order: str(w.order),
     total: num(w.total),
+    sort: strMap(w.sort),
   };
 }

@@ -24,3 +24,10 @@ export function strArr(v: unknown): string[] {
 export function obj(v: unknown): Wire | null {
   return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Wire) : null;
 }
+
+/** A string map; PHP encodes an empty one as `[]`. */
+export function strMap(v: unknown): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(obj(v) ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'),
+  );
+}

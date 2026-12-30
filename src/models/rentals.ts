@@ -141,6 +141,12 @@ export interface RentalCaseCreateResult {
  */
 export interface UpdateRentalCase extends Omit<CreateRentalCase, 'tags'> {
   tags?: string[] | null | undefined;
+  /**
+   * Moves the case to another status; undefined is omitted and keeps the stored
+   * one. The server allows only certain transitions (e.g. `borrowed` after
+   * `confirmed`) and answers others with 400.
+   */
+  status?: RentalCaseStatus | undefined;
 }
 
 /** @internal */
@@ -196,6 +202,7 @@ export function rentalCaseToApi(r: CreateRentalCase | UpdateRentalCase, update =
   if (r.dueDateReminder) body.due_date_reminder = r.dueDateReminder;
   if (update) {
     if (r.tags != null) body.tags = r.tags;
+    if ('status' in r && r.status !== undefined) body.status = r.status;
   } else if (r.tags?.length) body.tags = r.tags;
   if (r.notify !== undefined) body.notify = r.notify;
   return body;
