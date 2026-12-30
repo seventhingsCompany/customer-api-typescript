@@ -57,7 +57,7 @@ export class UsersService extends Service {
   /** Iterates every user across all pages. `opts.page` is ignored; `opts.perPage` defaults to 100. */
   all(opts?: UserListOptions, options?: RequestOptions): AsyncGenerator<User, void, undefined> {
     return paginate(opts?.perPage, async (page, perPage) => {
-      const res = await this.#fetch('users', { ...opts, page, perPage }, options);
+      const res = await this.#fetch('user-list', { ...opts, page, perPage }, options);
       return res.items;
     });
   }
